@@ -18,23 +18,50 @@ import './style.css';
 import Account from './Account.jsx';
 import Moderation from './Moderation.jsx';
 import { preferredLanguage, translate } from './i18n.mjs';
+import Home from './Home.jsx';
+import { clockSynced, playbackMode, readStamp, serverNow, stampDelay, startClockSync } from './studio.js';
 
 const base = import.meta.env.BASE_URL;
-const useWebRTC = import.meta.env.VITE_WEBRTC === 'true';
 const socket = io({ autoConnect: false, path: `${base}socket.io` });
+const pageFromHash = () => (/^#\/?room/.test(location.hash) ? 'room' : 'home');
 
-function Player({ live, path = 'live', name, silent = false, caption = '', t }) {
+// Reads the broadcaster's time code from the playing video and shows the real delay.
+function useLatency(video, live) {
+  const [latency, setLatency] = useState(null);
+  useEffect(() => {
+    if (!live) { setLatency(null); return undefined; }
+    const scratch = document.createElement('canvas'); const recent = []; let lastSeen = 0;
+    const timer = setInterval(() => {
+      const element = video.current; if (!element || element.paused || !clockSynced()) return;
+      const value = readStamp(element, scratch);
+      const delay = value == null ? null : stampDelay(value, serverNow());
+      if (delay == null) { if (Date.now() - lastSeen > 4000) setLatency(null); return; }
+      lastSeen = Date.now(); recent.push(delay); if (recent.length > 7) recent.shift();
+      setLatency([...recent].sort((a, b) => a - b)[Math.floor(recent.length / 2)]);
+    }, 400);
+    return () => clearInterval(timer);
+  }, [live]);
+  return latency;
+}
+
+function Player({ live, path = 'live', name, silent = false, caption = '', t, mode = 'hls', onFallback }) {
   const video = useRef(null);
   const [muted, setMuted] = useState(true);
   const [error, setError] = useState('');
   const [attempt, retry] = useState(0);
+  const latency = useLatency(video, live);
+  const mutedRef = useRef(true); mutedRef.current = muted;
+  // Mute / unmute without reconnecting the stream.
+  useEffect(() => { const element = video.current; if (element) { element.muted = silent || muted; element.volume = element.muted ? 0 : 1; } }, [muted, silent]);
   useEffect(() => {
     setError('');
     if (!live) return;
     const element = video.current;
     const preventSelfMonitor = () => {
-      element.muted = silent || muted;
-      element.volume = element.muted ? 0 : 1;
+      const want = silent || mutedRef.current;
+      if (element.muted !== want) element.muted = want;
+      const volume = want ? 0 : 1;
+      if (element.volume !== volume) element.volume = volume;
     };
     preventSelfMonitor();
     element.addEventListener('volumechange', preventSelfMonitor);
@@ -47,14 +74,17 @@ function Player({ live, path = 'live', name, silent = false, caption = '', t }) 
       retryTimer = setTimeout(() => retry((n) => n + 1), 5000);
     };
     element.addEventListener('error', failed);
-    if (useWebRTC) {
-      // Official MediaMTX v1.21.2 WHEP reader owns negotiation and reconnects.
+    if (mode === 'webrtc') {
+      // Official MediaMTX v1.21.2 WHEP reader owns negotiation and reconnects. If no picture
+      // arrives within 10 s (for example UDP and TCP 8189 blocked), fall back to HLS.
+      let gotTrack = false;
       const reader = new MediaMTXWebRTCReader({
         url: new URL(`${base}webrtc/${path}/whep`, location.href).href,
         onError: () => setError('影片連線中斷，正在重試。'),
-        onTrack: (event) => { setError(''); if (silent) event.streams[0].getAudioTracks().forEach((track) => { track.enabled = false; }); element.srcObject = event.streams[0]; },
+        onTrack: (event) => { gotTrack = true; setError(''); if (silent) event.streams[0].getAudioTracks().forEach((track) => { track.enabled = false; }); if (element.srcObject !== event.streams[0]) element.srcObject = event.streams[0]; element.play().catch(() => {}); },
       });
-      return () => { reader.close(); element.removeEventListener('error', failed); element.removeEventListener('volumechange', preventSelfMonitor); clearTimeout(retryTimer); element.srcObject = null; };
+      const fallbackTimer = setTimeout(() => { if (!gotTrack) onFallback?.(path); }, 10000);
+      return () => { clearTimeout(fallbackTimer); reader.close(); element.removeEventListener('error', failed); element.removeEventListener('volumechange', preventSelfMonitor); clearTimeout(retryTimer); element.srcObject = null; };
     } else if (Hls.isSupported()) {
       // A 0.8 s target stalled whenever the uploader's path to Japan had jitter (measured
       // 70–380 ms RTT, 6 stalls in 10 s). Keep ~2.5 s of buffer: ~1 s more latency, smooth video.
@@ -78,10 +108,12 @@ function Player({ live, path = 'live', name, silent = false, caption = '', t }) 
       element.removeAttribute('src');
       element.load();
     };
-  }, [live, attempt, path, silent, muted]);
+  }, [live, attempt, path, silent, mode]);
   return <div className="player">
-    <video ref={video} controls={false} autoPlay muted={silent || muted} playsInline aria-label={`${name}${t('的 OBS 直播')}`} hidden={!live}/>
+    <video ref={video} controls={false} autoPlay muted={silent || muted} playsInline aria-label={`${name}${t('的直播')}`} hidden={!live}/>
     {live && caption && <div className="live-caption" aria-live="polite">{caption}</div>}
+    {live && <span className={`mode-badge ${mode}`} title={t(mode === 'webrtc' ? 'WebRTC 低延遲播放' : 'HLS 穩定播放')}>{mode === 'webrtc' ? '⚡ WebRTC' : 'HLS'}</span>}
+    {live && latency != null && <span className="latency-badge" role="status" title={t('由畫面左下角的量測碼自動計算')}>⏱ {t('延遲')} {(latency / 1000).toFixed(2)} s</span>}
     <span className="source-name">{name} · {live ? 'LIVE' : 'OFFLINE'}{silent && ` · ${t('自己返聽已關閉')}`}</span>
     {live && !silent && <button type="button" className={`audio-toggle ${muted ? '' : 'on'}`} aria-label={`${muted ? t('播放聲音') : t('關閉聲音')} · ${name}`} onClick={() => setMuted((value) => !value)}>{muted ? `🔈 ${t('播放聲音')}` : `🔊 ${t('關閉聲音')}`}</button>}
     {!live && <div className="offline"><span className="signal">◉</span><h2>{name}{t('尚未推流')}</h2><p>{t('連線恢復後會自動播放。')}</p></div>}
@@ -133,6 +165,12 @@ function App() {
     audio.play().catch(() => setError(t('試聽暫時無法播放。')));
   }
   const [qrCode, setQrCode] = useState('');
+  const [page, setPage] = useState(pageFromHash);
+  useEffect(() => { const onHash = () => { setPage(pageFromHash()); if (/^#\/?room/.test(location.hash)) window.scrollTo(0, 0); }; window.addEventListener('hashchange', onHash); return () => window.removeEventListener('hashchange', onHash); }, []);
+  // Playback: 'auto' = WebRTC when the slot allows it, else HLS; 'hls' = always the steady HLS player.
+  const [playback, setPlayback] = useState(() => { try { return localStorage.getItem('g9-playback') === 'hls' ? 'hls' : 'auto'; } catch { return 'auto'; } });
+  const [fellBack, setFellBack] = useState({});
+  function togglePlayback() { const next = playback === 'hls' ? 'auto' : 'hls'; setPlayback(next); setFellBack({}); try { localStorage.setItem('g9-playback', next); } catch {} }
   const chat = useRef(null);
   const management = ['host', 'admin'].includes(user?.role);
   const canSkipVoice = Boolean(user && (user.role === 'admin' || room.host?.userId === user.id || room.guest?.userId === user.id));
@@ -155,7 +193,8 @@ function App() {
     socket.disconnect(); socket.connect();
   }
   useEffect(() => {
-    const onConnect = () => { setConnected(true); setError(''); };
+    let stopClock = () => {};
+    const onConnect = () => { setConnected(true); setError(''); stopClock(); stopClock = startClockSync(socket); };
     const onDisconnect = () => { setConnected(false); setUser(null); setRoom({ host: null, guest: null }); };
     const onMessage = (message) => setMessages((items) => [...items, message].slice(-100));
     const onDonation = (gift) => {
@@ -189,7 +228,7 @@ function App() {
     socket.on('connect', onConnect).on('disconnect', onDisconnect).on('state', onState).on('account', setUser).on('room:state', setRoom).on('room:requests', setRoomRequests).on('chat:settings', setChatSettings).on('chat:deleted', onDeleted).on('history', setMessages).on('chat', onMessage).on('donation', onDonation).on('like', onLike).on('rank', setMyRank).on('voice:skip', onVoiceSkip).on('caption', onCaption);
     socket.on('connect_error', onDisconnect);
     reloadAccount().catch(onError);
-    return () => { socket.removeAllListeners(); socket.disconnect(); window.speechSynthesis?.cancel(); window.clearTimeout(window.__group9OverlayTimer); };
+    return () => { stopClock(); socket.removeAllListeners(); socket.disconnect(); window.speechSynthesis?.cancel(); window.clearTimeout(window.__group9OverlayTimer); };
   }, []);
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(''), 3000); return () => clearTimeout(timer); }, [notice]);
   useEffect(() => {
@@ -232,7 +271,16 @@ function App() {
     catch (error) { onError(error); }
     finally { setDonating(false); }
   }
-  const shareUrl = new URL(base, location.origin).href;
+  const shareUrl = new URL(`${base}#room`, location.origin).href;
+  // A slot that goes offline gets a fresh WebRTC attempt next time it is live.
+  useEffect(() => { setFellBack((value) => { const next = { ...value }; let changed = false; for (const path of ['live', 'guest']) if (next[path] && !state.sources?.[path]?.live) { delete next[path]; changed = true; } return changed ? next : value; }); }, [state.sources?.live?.live, state.sources?.guest?.live]);
+  // The slot this user broadcasts to. Kept through a brief socket reconnect (when room/user are
+  // momentarily empty) so a running browser broadcast is not torn down by a network blip.
+  const ownPath = user ? (room.host?.userId === user.id ? 'live' : room.guest?.userId === user.id ? 'guest' : null) : null;
+  const [broadcastPath, setBroadcastPath] = useState(null);
+  useEffect(() => { if (ownPath) setBroadcastPath(ownPath); else if (connected && user) setBroadcastPath(null); }, [ownPath, connected, user?.id]);
+  const modeFor = (path) => playbackMode(playback, state.sources?.[path]?.tracks, fellBack[path]);
+  const accountPanel = <Account socket={socket} key={user?.id || 'guest'} user={user} available={accountsAvailable} onChange={reloadAccount} command={command} onError={onError} t={t} language={language}/>;
   async function copyShareUrl() {
     try { await navigator.clipboard.writeText(shareUrl); setNotice(t('觀看連結已複製')); }
     catch { setNotice(`${t('無法自動複製，請手動複製：')}${shareUrl}`); }
@@ -248,22 +296,25 @@ function App() {
     finally { setRoomBusy(false); }
   }
   return <>
-    <header className="topbar"><a href={base} className="brand"><span className="brand-icon">◉</span> CLOUD<span>LIVE</span><small>GROUP 09</small></a><span className="course-tag">{t('電子工程總整課程 · NTUST')}</span><div className="topbar-tools"><button type="button" className="language-toggle" onClick={() => setLanguage((value) => value === 'zh' ? 'en' : 'zh')} aria-label={language === 'zh' ? 'Switch to English' : '切換成中文'}>{language === 'zh' ? 'English' : '中文'}</button><span className={`connection ${connected ? 'online' : ''}`}>{t(connected ? '已連線' : '重新連線中…')}</span></div></header>
-    <main>
+    <header className="topbar"><a href={`${base}#/`} className="brand"><span className="brand-icon">◉</span> CLOUD<span>LIVE</span><small>GROUP 09</small></a><nav className="topnav" aria-label={t('網站導覽')}><a href="#/" aria-current={page === 'home' ? 'page' : undefined}>{t('首頁')}</a><a href="#room" aria-current={page === 'room' ? 'page' : undefined}>{t('直播間')}</a></nav><div className="topbar-tools"><button type="button" className="language-toggle" onClick={() => setLanguage((value) => value === 'zh' ? 'en' : 'zh')} aria-label={language === 'zh' ? 'Switch to English' : '切換成中文'}>{language === 'zh' ? 'English' : '中文'}</button><span className={`connection ${connected ? 'online' : ''}`}>{t(connected ? '已連線' : '重新連線中…')}</span></div></header>
+    {page === 'home' ? <>
+      <Home state={state} room={room} connected={connected} user={user} t={t} account={accountPanel} viewerCount={state.viewers}/>
+      {error && <p className="error floating" role="alert">{t(error)}</p>}
+    </> : <main>
       <div className="eyebrow">ONE ROOM. SHARED MOMENTS.</div>
       <div className="heading"><div><h1>{t('讓每個瞬間，')}<em>{t('即時相聚。')}</em></h1><p>{t('一場直播，一個聊天室。打開瀏覽器，就在現場。')}</p></div><button className="share" onClick={() => setShareOpen(true)}>↗ {t('分享直播間')}</button></div>
       {shareOpen && <dialog className="share-dialog" open aria-labelledby="share-title"><div className="share-dialog-heading"><h2 id="share-title">{t('分享直播間')}</h2><button aria-label={t('關閉分享視窗')} onClick={() => { setShareOpen(false); setQrCode(''); }}>×</button></div><p>{t('分享這個固定網址，朋友打開連結或掃描 QR Code 就能進入直播間。')}</p><div className="share-options"><button onClick={copyShareUrl}>{t('複製網址')}</button><button onClick={showQrCode}>{t('顯示 QR Code')}</button></div><label>{t('直播網址')}<input readOnly value={shareUrl} onFocus={(event) => event.target.select()}/></label>{qrCode && <div className="qr-code" role="status"><img src={qrCode} alt={t('直播網站 QR Code')}/><span>{t('使用手機相機掃描即可進入')}</span></div>}</dialog>}
       <div className="room-grid"><section className="broadcast" aria-label={t('直播間')}>
-        <div className="video-wrap"><div className="duo-section"><h2>{t('雙 OBS 同台直播')}</h2><div className="duo-grid">{[{ path: 'live', name: room.host?.nickname || t('第一台 OBS'), userId: room.host?.userId }, { path: 'guest', name: room.guest?.nickname || t('第二台 OBS'), userId: room.guest?.userId }].map((source) => <Player key={source.path} path={source.path} name={source.name} silent={Boolean(user && source.userId === user.id)} caption={showCaptions ? captions[source.path] : ''} live={connected && Boolean(state.sources?.[source.path]?.live)} t={t}/>)}</div></div><GiftOverlay gifts={gifts} onDone={() => setGifts((items) => items.slice(1))} t={t}/>{overlay && <div className={`stream-overlay ${overlay.type}`} role="status">{overlay.type === 'donation' ? <><strong>🎁 {overlay.nickname} {t('應援')} {overlay.amount} {t('點')}</strong><span>{t('謝謝支持！')}</span></> : <><strong>{overlay.nickname}</strong><span>{overlay.text}</span>{canSkipVoice && <button type="button" className="skip-voice" onClick={() => command('voice:skip', overlay.id).catch(onError)}>⏹ {t('停止朗讀')}</button>}</>}</div>}<span className={`live-badge ${(state.live || state.sources?.guest?.live) && connected ? 'is-live' : ''}`}>{!connected ? t('連線中') : state.live || state.sources?.guest?.live ? '● LIVE' : state.available ? '● OFFLINE' : t('服務連線中')}</span>{heart > 0 && <span key={heart} className="floating-heart" aria-hidden="true">♥</span>}</div>
+        <div className="video-wrap"><div className="duo-section"><h2>{t('雙主播同台直播')}</h2><div className="duo-grid">{[{ path: 'live', name: room.host?.nickname || t('第一位主播'), userId: room.host?.userId }, { path: 'guest', name: room.guest?.nickname || t('第二位主播'), userId: room.guest?.userId }].map((source) => <Player key={source.path} path={source.path} name={source.name} silent={Boolean(user && source.userId === user.id)} caption={showCaptions ? captions[source.path] : ''} live={connected && Boolean(state.sources?.[source.path]?.live)} mode={modeFor(source.path)} onFallback={(path) => setFellBack((value) => ({ ...value, [path]: true }))} t={t}/>)}</div></div><GiftOverlay gifts={gifts} onDone={() => setGifts((items) => items.slice(1))} t={t}/>{overlay && <div className={`stream-overlay ${overlay.type}`} role="status">{overlay.type === 'donation' ? <><strong>🎁 {overlay.nickname} {t('應援')} {overlay.amount} {t('點')}</strong><span>{t('謝謝支持！')}</span></> : <><strong>{overlay.nickname}</strong><span>{overlay.text}</span>{canSkipVoice && <button type="button" className="skip-voice" onClick={() => command('voice:skip', overlay.id).catch(onError)}>⏹ {t('停止朗讀')}</button>}</>}</div>}<span className={`live-badge ${(state.live || state.sources?.guest?.live) && connected ? 'is-live' : ''}`}>{!connected ? t('連線中') : state.live || state.sources?.guest?.live ? '● LIVE' : state.available ? '● OFFLINE' : t('服務連線中')}</span>{heart > 0 && <span key={heart} className="floating-heart" aria-hidden="true">♥</span>}</div>
         <div className="stream-info"><div className="avatar">09</div><div><h2>Group 9 · Cloud-Based Live Streaming</h2><p>王昱程 × 曹少懷 <span>·</span> {t('直播 / 交流 / 一起探索')}</p></div></div>
-        <div className="stream-actions"><span><b>{connected ? state.viewers : '—'}</b> {t('個連線分頁')}</span><button disabled={!connected} aria-label={t('為直播按讚')} onClick={() => socket.timeout(5000).emit('like', (timeout, result) => { if (timeout || result.error) setError(result?.error || '按讚連線逾時。'); })}>♡ <b>{state.likes}</b> {t('喜歡')}</button><button type="button" className={`cc-toggle ${showCaptions ? 'on' : ''}`} aria-pressed={showCaptions} onClick={toggleCaptions}>CC {t(showCaptions ? '字幕：開' : '字幕：關')}</button><span className="quality">{useWebRTC ? 'WebRTC' : 'HLS'} · {t('雙 OBS 同台直播')}</span></div>
+        <div className="stream-actions"><span><b>{connected ? state.viewers : '—'}</b> {t('個連線分頁')}</span><button disabled={!connected} aria-label={t('為直播按讚')} onClick={() => socket.timeout(5000).emit('like', (timeout, result) => { if (timeout || result.error) setError(result?.error || '按讚連線逾時。'); })}>♡ <b>{state.likes}</b> {t('喜歡')}</button><button type="button" className={`cc-toggle ${showCaptions ? 'on' : ''}`} aria-pressed={showCaptions} onClick={toggleCaptions}>CC {t(showCaptions ? '字幕：開' : '字幕：關')}</button><button type="button" className={`playback-toggle ${playback === 'hls' ? '' : 'on'}`} aria-pressed={playback !== 'hls'} onClick={togglePlayback} title={t('自動：瀏覽器開播用 WebRTC（< 1 秒），OBS 開播用 HLS。')}>{playback === 'hls' ? `🛡️ ${t('穩定模式（HLS）')}` : `⚡ ${t('低延遲模式（自動）')}`}</button></div>
         <section className="gift-shop" aria-label={t('直播禮物')}><div className="gift-shop-heading"><strong>{t('送禮物')}</strong><button type="button" className={`gift-sound-toggle ${giftSound ? 'on' : ''}`} aria-pressed={giftSound} onClick={() => { setGiftSoundEnabled(!giftSound); setGiftSound(!giftSound); }}>{giftSound ? '🔔' : '🔕'} {t(giftSound ? '禮物音效：開（小聲）' : '禮物音效：關')}</button><span>{t('我的點數')} <b>{user?.points || 0}</b> · {t('本場應援')} <b>{state.supportTotal || 0}</b></span></div><div className="gift-options">{GIFTS.map(({ amount, name, icon, kind }) => <button className={`gift-option gift-option-${kind}`} title={`${t(name)} ${amount} ${t('點')}`} key={amount} disabled={!liveNow || !user || !room.host || room.host.userId === user.id || user.points < amount || donating || Boolean(pendingDonation)} onClick={() => donate(amount)}><span className="gift-option-icon" aria-hidden="true">{icon}</span><span>{t(name)}</span><b>{amount} {t('點')}</b></button>)}</div>{pendingDonation && <div className="pending-donation"><button disabled={donating} onClick={() => donate(pendingDonation.amount)}>{t('重試同一筆禮物')}</button><button disabled={donating} onClick={() => setPendingDonation(null)}>{t('關閉待確認')}</button></div>}</section>
         <section className="leaderboard" aria-label={t('本場應援榜')}><div className="leaderboard-heading"><strong>🏆 {t('本場應援榜')}</strong><span>TOP {Math.max(state.leaderboard?.length || 0, 1)}</span></div>{state.leaderboard?.length ? <ol>{state.leaderboard.map((row, i) => <li key={`${row.nickname}-${row.total}`} className={`rank-${i + 1}`}><span className="rank">{['🥇', '🥈', '🥉'][i] || i + 1}</span><span className="who">{row.nickname}</span><span className="points">{row.total} {t('點')} · {row.gifts} {t('次')}</span></li>)}</ol> : <p className="muted">{t('還沒有人送禮物，成為第一位支持者吧！')}</p>}{user && myRank && myRank.broadcastId === room.broadcastId && <p className="my-rank" role="status">{myRank.rank ? <>{t('你目前第')} <b key={myRank.total}>{myRank.rank}</b> {t('名')} · <b>{myRank.total}</b> {t('點')}</> : t('你這一場還沒送禮物。')}</p>}<p className="muted leaderboard-note">{t('依本場累計送出的點數排名，送禮後立即更新；同分時先達到的人排前面。')}</p></section>
         <form className="speech-redeem" onSubmit={(event) => { event.preventDefault(); if (speechText.trim() && !voiceCooldownRemaining) donate(VOICE_MESSAGE_POINTS, speechText.trim()); }}><label>{t('點數語音留言')}（{VOICE_MESSAGE_POINTS} {t('點')}，{t('最多 120 字')}）<input maxLength="120" disabled={donating || Boolean(pendingDonation) || Boolean(voiceCooldownRemaining)} value={speechText} onChange={(event) => setSpeechText(event.target.value)} placeholder={t('想讓直播唸出的內容')} required/></label>{state.neuralVoices && <div className="voice-picker"><label>{t('朗讀聲音')}<select value={voiceChoice} onChange={(event) => chooseVoice(event.target.value)}>{VOICES.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label><button type="button" className="voice-preview" onClick={previewVoice}>▶ {t('試聽')}</button></div>}<button disabled={!liveNow || !user || !room.host || room.host.userId === user.id || user.points < VOICE_MESSAGE_POINTS || donating || Boolean(pendingDonation) || Boolean(voiceCooldownRemaining) || !speechText.trim()}>{t('花')} {VOICE_MESSAGE_POINTS} {t('點')} {t('送出語音留言')}</button><p className="muted">{t('任一路直播畫面正在播放時即可送出；語音留言每次 25 點')}{voiceCooldownRemaining ? `，${t('目前還剩')} ${voiceCooldownRemaining} ${t('秒。')}` : chatSettings.voiceCooldownSeconds ? `，${t('送出後等待')} ${chatSettings.voiceCooldownSeconds} ${t('秒。')}` : `，${t('目前不設間隔。')}`}</p></form>
-        <div className="play-hint">{t('觀眾可分別開啟兩路音量。登入的上鏡者已自動關閉自己的返聽；免耳機模式請先啟動本機 AEC，OBS 使用 AEC Browser Source，並停用原始麥克風與桌面音訊。')}{!useWebRTC && t('HLS 影音會比聊天稍晚。')}</div>
+        <div className="play-hint">{t('觀眾可分別開啟兩路音量。登入的上鏡者已自動關閉自己的返聽；免耳機模式請先啟動本機 AEC，OBS 使用 AEC Browser Source，並停用原始麥克風與桌面音訊。')}{t('瀏覽器開播的畫面用 WebRTC 播放，延遲不到 1 秒；OBS（RTMPS）開播的畫面用 HLS，約慢 2 秒。')}</div>
         {user && room.guest?.userId === user.id && state.guestIdleLeft != null && <p className="guest-idle-notice" role="status">⏳ {t('第二路尚未推流，')}{state.guestIdleLeft} {t('秒後會自動讓出位置給其他人。')}</p>}
         {user && room.guest?.userId === user.id && <div className="duo-controls leave-slot"><button type="button" disabled={roomBusy} onClick={() => { if (window.confirm(t('確定離開第二路？你的直播會停止，位置讓給其他人。'))) void roomAction('room:leave'); }}>🚪 {t('離開第二路')}</button></div>}
-        {user && (room.host?.userId === user.id || room.guest?.userId === user.id) && <BrowserBroadcast path={room.host?.userId === user.id ? 'live' : 'guest'} onError={onError} t={t}/>}
+        {broadcastPath && <BrowserBroadcast key={broadcastPath} path={broadcastPath} onError={onError} t={t}/>}
         {user && (room.host?.userId === user.id || room.guest?.userId === user.id) && <CaptionPanel command={command} onError={onError} t={t}/>}
         {user && (room.host?.userId === user.id || room.guest?.userId === user.id) && <OBSControls command={command} onError={onError} t={t}/>}
         {user && room.host && !room.guest && room.host.userId !== user.id && !management && <section className="management" aria-label={t('加入第二路直播')}><h2>{t('加入直播')}</h2><p>{t('任何已登入的主播都可以直接占用第二路，不需要第一位主播同意。')}{t('加入後 3 分鐘內沒有開始推流，會自動讓出第二路。')}</p><button disabled={roomBusy} onClick={() => roomAction('room:join')}>{t(roomBusy ? '加入中…' : '直接加入第二路')}</button></section>}
@@ -285,12 +336,12 @@ function App() {
           {error && <p className="error" role="alert">{t(error)}</p>}
         </div>
       </aside></div>
-      <Account socket={socket} key={user?.id || 'guest'} user={user} available={accountsAvailable} onChange={reloadAccount} command={command} onError={onError} t={t} language={language}/>
+      {accountPanel}
       {management && <Moderation command={command} onError={onError} t={t} language={language}/>}
       {error && <p className="error" role="alert">{t(error)}</p>}
       {notice && <div className="notice" role="status"><span>{notice}</span><button aria-label={t('關閉分享提示')} onClick={() => setNotice('')}>×</button></div>}
       <footer><span>GROUP 09 / CLOUD-BASED LIVE STREAMING PLATFORM</span><span>{t('連線數依分頁計算 · 聊天顯示最近 100 則 · 帳號與交易持久保存')}</span></footer>
-    </main>
+    </main>}
   </>;
 }
 

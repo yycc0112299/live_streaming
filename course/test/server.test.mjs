@@ -539,3 +539,17 @@ test('OBS controllers are paired once to each broadcaster and cannot control the
   t.after(() => replay.disconnect());
   const [error] = await once(replay, 'obs:error'); assert.match(error, /配對碼/);
 });
+
+test('server clock for the latency time code, codec list per slot and a configurable connection cap', async (t) => {
+  const s = await setup(t, { maxSockets: 3 });
+  const viewer = await client(t, s.url);
+  const before = Date.now(); const { now } = await emit(viewer, 'clock'); const after = Date.now();
+  assert.ok(now >= before - 5 && now <= after + 5);
+  const status = await (await fetch(s.url + '/api/status')).json();
+  assert.ok(Array.isArray(status.sources.live.tracks) && Array.isArray(status.sources.guest.tracks));
+  const second = await client(t, s.url); const third = await client(t, s.url);
+  const fourth = connect(s.url, { transports: ['websocket'], reconnection: false });
+  t.after(() => fourth.disconnect());
+  await once(fourth, 'connect_error');
+  assert.ok(second.connected && third.connected);
+});

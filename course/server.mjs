@@ -16,7 +16,7 @@ import os from 'node:os';
 const dist = fileURLToPath(new URL('./dist/', import.meta.url));
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 
-export function createCourseApp({ apiUrl = process.env.MEDIAMTX_API_URL || 'http://127.0.0.1:9997', hlsUrl = process.env.MEDIAMTX_HLS_URL || 'http://127.0.0.1:8888', webrtcUrl = process.env.MEDIAMTX_WEBRTC_URL || 'http://127.0.0.1:8889', pollMs = 2000, dbPath = process.env.DB_PATH || fileURLToPath(new URL('./.runtime/live.sqlite', import.meta.url)), gifDir = process.env.GIF_DIR || join(dirname(dbPath === ':memory:' ? fileURLToPath(new URL('./.runtime/live.sqlite', import.meta.url)) : dbPath), 'chat-gifs'), publicOrigin = process.env.PUBLIC_ORIGIN || '', mediaConfigPaths = process.env.MEDIAMTX_CONFIG ? [process.env.MEDIAMTX_CONFIG] : ['mediamtx.duo.yml', 'mediamtx.yml'].map((name) => fileURLToPath(new URL(`./.runtime/${name}`, import.meta.url))), publishAuth = null, guestIdleMs = Number(process.env.GUEST_IDLE_MS) || 180000, now = Date.now, tts = createTTS() } = {}) {
+export function createCourseApp({ apiUrl = process.env.MEDIAMTX_API_URL || 'http://127.0.0.1:9997', hlsUrl = process.env.MEDIAMTX_HLS_URL || 'http://127.0.0.1:8888', webrtcUrl = process.env.MEDIAMTX_WEBRTC_URL || 'http://127.0.0.1:8889', pollMs = 2000, dbPath = process.env.DB_PATH || fileURLToPath(new URL('./.runtime/live.sqlite', import.meta.url)), gifDir = process.env.GIF_DIR || join(dirname(dbPath === ':memory:' ? fileURLToPath(new URL('./.runtime/live.sqlite', import.meta.url)) : dbPath), 'chat-gifs'), publicOrigin = process.env.PUBLIC_ORIGIN || '', mediaConfigPaths = process.env.MEDIAMTX_CONFIG ? [process.env.MEDIAMTX_CONFIG] : ['mediamtx.duo.yml', 'mediamtx.yml'].map((name) => fileURLToPath(new URL(`./.runtime/${name}`, import.meta.url))), publishAuth = null, guestIdleMs = Number(process.env.GUEST_IDLE_MS) || 180000, now = Date.now, tts = createTTS(), maxSockets = Number(process.env.MAX_SOCKETS) || 500, broadcastMs = 250 } = {}) {
   const store = openStore(dbPath);
   // Browser (phone or PC) publishing: the server, not the browser, holds the MediaMTX publish password.
   async function publisherAuth(path) {
@@ -225,13 +225,17 @@ export function createCourseApp({ apiUrl = process.env.MEDIAMTX_API_URL || 'http
   const io = new Server(server, {
     maxHttpBufferSize: 8192,
     allowRequest(req, done) {
-      done(null, sameOrigin(req) && io.engine.clientsCount < 100);
+      done(null, sameOrigin(req) && io.engine.clientsCount < maxSockets);
     },
   });
   const room = createOBSRoom(io, store, () => { broadcast(); sendRanks(); });
   const obsControls = createOBSControls(io, store, secureTransport);
   function snapshot() { if (store.settings().donationsEnabled) store.ensureDonationRoom(); const currentRoom = room.state(); return { ...status, viewers: [...io.of('/').sockets.values()].filter((socket) => !socket.data.obsController).length, likes: currentRoom.broadcastId ? store.likes(currentRoom.broadcastId) : looseLikes, supportTotal: store.supportTotal(currentRoom.broadcastId), leaderboard: store.leaderboard(currentRoom.broadcastId), neuralVoices: tts.enabled, guestIdleLeft: guestIdle && currentRoom.guest?.userId === guestIdle.userId ? Math.max(0, Math.ceil((guestIdle.since + guestIdleMs - now()) / 1000)) : null, room: currentRoom }; }
-  function broadcast() { io.emit('state', snapshot()); }
+  function broadcast() { clearTimeout(broadcastTimer); broadcastTimer = null; io.emit('state', snapshot()); }
+  // Joins and leaves only change the viewer count: coalesce them, so a burst of N viewers costs
+  // about N state messages instead of N².
+  let broadcastTimer = null; let closed = false;
+  function scheduleBroadcast() { if (!broadcastTimer && !closed) { broadcastTimer = setTimeout(broadcast, broadcastMs); broadcastTimer.unref?.(); } }
   function sendRanks(only) {
     const id = room.state().broadcastId;
     for (const peer of only ? [only] : io.sockets.sockets.values()) if (peer.data.user) peer.emit('rank', store.rank(id, peer.data.user.id));
@@ -256,7 +260,8 @@ export function createCourseApp({ apiUrl = process.env.MEDIAMTX_API_URL || 'http
           if (!response.ok) throw new Error('Media API unavailable');
           const info = await response.json();
           noteMedia(name, info);
-          return [name, { live: info.ready === true, available: true }];
+          // Track names let each viewer pick WebRTC (Opus) or HLS (AAC from OBS/RTMP).
+          return [name, { live: info.ready === true, available: true, tracks: Array.isArray(info.tracks) ? info.tracks.map((track) => String(track?.codec || track)).slice(0, 4) : [] }];
         } catch { media[name] = null; return [name, { live: false, available: false }]; }
       }));
       const sources = Object.fromEntries(paths);
@@ -298,8 +303,11 @@ export function createCourseApp({ apiUrl = process.env.MEDIAMTX_API_URL || 'http
     const { words, ...publicSettings } = store.settings();
     socket.emit('chat:settings', publicSettings);
     room.attach(socket);
-    broadcast();
+    socket.emit('state', snapshot());
+    scheduleBroadcast();
     sendRanks(socket);
+    // Server clock for the latency time code (NTP-style sync in the browser).
+    socket.on('clock', (ack) => { if (typeof ack === 'function') ack({ now: Date.now() }); });
     handle('nickname', (value) => {
       const user = account(); const nickname = store.rename(user.id, value);
       for (const peer of io.sockets.sockets.values()) if (peer.data.user?.id === user.id) peer.emit('account', store.user(user.id));
@@ -373,9 +381,9 @@ export function createCourseApp({ apiUrl = process.env.MEDIAMTX_API_URL || 'http
       if (!['host', 'admin'].includes(account().role)) throw new Error('需要聊天室管理權限。');
       return { reports: store.reports(), mutes: store.mutes(), audit: store.audit(), settings: store.settings() };
     });
-    socket.on('disconnect', broadcast);
+    socket.on('disconnect', scheduleBroadcast);
   });
-  return { server, io, store, poll, setClock: (fn) => { now = fn; }, close: async () => { clearInterval(timer); await new Promise((done) => io.close(done)); if (polling) await polling; store.close(); } };
+  return { server, io, store, poll, setClock: (fn) => { now = fn; }, close: async () => { closed = true; clearInterval(timer); clearTimeout(broadcastTimer); await new Promise((done) => io.close(done)); if (polling) await polling; store.close(); } };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

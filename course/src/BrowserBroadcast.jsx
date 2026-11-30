@@ -154,7 +154,7 @@ export default function BrowserBroadcast({ path, t, onError }) {
         cam.getVideoTracks()[0]?.addEventListener('ended', () => {
           if (live.current !== state || state.cam !== cam) return;
           state.cam = null; state.comp.setCamera(null);
-          setTimeout(() => { if (live.current === state && needsCamera(state.comp.layout)) acquire(state, state.comp.layout).catch(() => onError(new Error(t('鏡頭中斷了，請檢查鏡頭後再切換一次畫面。')))); }, 800);
+          setTimeout(() => { if (live.current === state && needsCamera(state.comp.layout)) acquire(state, state.comp.layout).catch((error) => { console.warn('camera reopen failed', error?.name, error?.message); onError(new Error(t('鏡頭中斷了，請檢查鏡頭後再切換一次畫面。'))); }); }, 800);
         });
       } catch (error) { if (next === 'camera') throw error; onError(new Error(t('找不到可用的鏡頭，先只推螢幕畫面。'))); }
     }

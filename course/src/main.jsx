@@ -77,13 +77,14 @@ function Player({ live, path = 'live', name, silent = false, caption = '', t, mo
     if (mode === 'webrtc') {
       // Official MediaMTX v1.21.2 WHEP reader owns negotiation and reconnects. If no picture
       // arrives within 10 s (for example UDP and TCP 8189 blocked), fall back to HLS.
-      let gotTrack = false;
+      // A track arrives as soon as signalling succeeds, even if a firewall blocks the media, so
+      // judge by real decoded frames, not by the track event.
       const reader = new MediaMTXWebRTCReader({
         url: new URL(`${base}webrtc/${path}/whep`, location.href).href,
         onError: () => setError('影片連線中斷，正在重試。'),
-        onTrack: (event) => { gotTrack = true; setError(''); if (silent) event.streams[0].getAudioTracks().forEach((track) => { track.enabled = false; }); if (element.srcObject !== event.streams[0]) element.srcObject = event.streams[0]; element.play().catch(() => {}); },
+        onTrack: (event) => { setError(''); if (silent) event.streams[0].getAudioTracks().forEach((track) => { track.enabled = false; }); if (element.srcObject !== event.streams[0]) element.srcObject = event.streams[0]; element.play().catch(() => {}); },
       });
-      const fallbackTimer = setTimeout(() => { if (!gotTrack) onFallback?.(path); }, 10000);
+      const fallbackTimer = setTimeout(() => { if (!(element.videoWidth > 0 && element.readyState >= 2)) onFallback?.(path); }, 10000);
       return () => { clearTimeout(fallbackTimer); reader.close(); element.removeEventListener('error', failed); element.removeEventListener('volumechange', preventSelfMonitor); clearTimeout(retryTimer); element.srcObject = null; };
     } else if (Hls.isSupported()) {
       // A 0.8 s target stalled whenever the uploader's path to Japan had jitter (measured

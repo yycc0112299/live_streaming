@@ -344,3 +344,10 @@ OBS WebSocket 讀回 outputActive=true、輸出位元組持續增加；Chrome �
 - **清理：** 壓力測試與功能測試的 197 則聊天訊息已標記刪除；測試送出的 1 點禮物以管理員刪除相同邏輯退回並移除，排行榜與本場應援總數恢復原值。
 - **未驗證：** 實驗室 RTLab1／RTLab2 Wi-Fi 是否阻擋 WebRTC（UDP/TCP 8189）需現場確認，若阻擋會自動改用 HLS；即時字幕需真人說話，自動化無法測，伺服器轉送由單元測試涵蓋；OBS／RTMPS 主播本次未操作。
 - 證據：`evidence/final-demo-2026-11-30.json`、`final-demo-home.png`、`final-demo-home-phone.png`、`final-demo-viewer.png`；測試腳本 `scripts/stress.mjs`。
+### 2026-11-30 補測（commit 9519d4e，已部署後再測，VM 測完已解除配置）
+
+- **即時字幕：** Chrome 測試模式的模擬麥克風無法餵給語音辨識（只回報 no-speech），所以改用模擬的辨識結果，測主播端 → Socket.IO → 伺服器 → 觀眾畫面這一段：本機與公開網站各 3 句全部出現在觀眾畫面。真人語音辨識已在 11/27 手機 4G 直播時成功（簡報截圖有字幕）。
+- **OBS 路徑：** 以 ffmpeg 模擬 OBS，用 RTMP 推 H.264 + AAC 到本機 MediaMTX；網站回報音軌 `H264, MPEG-4 Audio`，觀眾自動選 HLS 並持續播放。實體 OBS 本次未操作。
+- **WebRTC 被擋時的備援（找到並修正問題）：** 把伺服器回給觀眾的 ICE 候選位址改成關閉的埠，模擬實驗室防火牆擋掉 8189。舊版因為「收到音軌」就當作成功，觀眾停在 WebRTC 而且沒有畫面；改成以實際解碼出畫面為準後，本機與公開網站都在約 12 秒內自動改用 HLS 並播放，一般觀眾仍走 WebRTC。
+- **外洩金鑰：** git 歷史中 `course/.runtime/OBS-PRIVATE.txt`、`OBS-GUEST-PRIVATE.txt`（10/24 提交、11/27 刪除）含推流密碼。以 SHA-256 比對（不顯示密碼），VM 目前兩組推流密碼都仍是外洩的值，**尚未更換**。RTMPS 1936 只開放白名單 IP、WHIP 只能經登入的網站代理，所以外人無法直接使用；更換後兩台 OBS 都要換新的串流金鑰，需由組員決定時間。
+- **仍無法在此驗證：** 實驗室 RTLab1／RTLab2 的實際網路（若擋住主播端的 WebRTC，主播會停在「連線中」，見使用步驟的處理方式）。

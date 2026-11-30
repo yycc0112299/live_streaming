@@ -1,0 +1,160 @@
+{
+  "site": "public Azure site (/group9/)",
+  "date": "2026-11-30",
+  "e2e": [
+    {
+      "step": "homepage",
+      "features": 8,
+      "slots": 2,
+      "account": true
+    },
+    {
+      "step": "homepage-phone",
+      "horizontalOverflowPx": 0
+    },
+    {
+      "step": "music-playing",
+      "label": "lofi"
+    },
+    {
+      "step": "broadcast-live",
+      "slotPath": "guest",
+      "status": "狀態：LIVE"
+    },
+    {
+      "step": "viewer-playing",
+      "mode": "⚡ WebRTC",
+      "video": {
+        "w": 640,
+        "h": 360,
+        "t": 0.075917
+      }
+    },
+    {
+      "step": "latency-webrtc",
+      "samples": 23,
+      "median": 0.41,
+      "min": 0.1,
+      "max": 0.5
+    },
+    {
+      "step": "viewer-audio",
+      "tracks": 1,
+      "rms": 0.1115,
+      "peak": 1,
+      "channelCount": 2
+    },
+    {
+      "step": "filters",
+      "none": {
+        "saturation": 0.979,
+        "redMinusBlue": 10.5,
+        "edges": 3
+      },
+      "mono": {
+        "saturation": 0,
+        "redMinusBlue": 0,
+        "edges": 4
+      },
+      "warm": {
+        "saturation": 0.923,
+        "redMinusBlue": 16.9,
+        "edges": 1
+      },
+      "cool": {
+        "saturation": 0.934,
+        "redMinusBlue": -11.1,
+        "edges": 1
+      },
+      "pixel": {
+        "saturation": 0.99,
+        "redMinusBlue": 2.2,
+        "edges": 1
+      },
+      "beauty": {
+        "saturation": 0.838,
+        "redMinusBlue": 9.8,
+        "edges": 1
+      }
+    },
+    {
+      "step": "chat",
+      "delivered": true
+    },
+    {
+      "step": "gift",
+      "enabled": true,
+      "leaderboard": "🥇小明574 點 · 65 次"
+    },
+    {
+      "step": "latency-hls",
+      "samples": 16,
+      "median": 2.98
+    },
+    {
+      "step": "stopped"
+    }
+  ],
+  "webrtcViewersUnderLoad": {
+    "viewers": 15,
+    "playing": 15,
+    "delaySeconds": {
+      "p50": 0.48,
+      "p95": 0.63,
+      "max": 0.76
+    },
+    "samples": 822
+  },
+  "stress": {
+    "config": {
+      "viewers": 300,
+      "chatters": 20,
+      "hlsClients": 30,
+      "durationSeconds": 60,
+      "slot": "guest"
+    },
+    "sockets": {
+      "ok": 321,
+      "failed": 0,
+      "disconnects": 0,
+      "connectMs": {
+        "n": 321,
+        "p50": 667,
+        "p95": 1054,
+        "max": 2235
+      }
+    },
+    "chat": {
+      "sent": 196,
+      "received": 196,
+      "rejected": 0,
+      "latencyMs": {
+        "n": 196,
+        "p50": 91,
+        "p95": 177,
+        "max": 311
+      }
+    },
+    "hls": {
+      "requests": 4011,
+      "ok": 3992,
+      "failed": 19,
+      "fetchMs": {
+        "n": 3992,
+        "p50": 93,
+        "p95": 234,
+        "max": 3408
+      },
+      "mbps": 1.96
+    },
+    "peakViewersReported": 338
+  },
+  "vmDuringStress": {
+    "cpus": 2,
+    "memoryMB": 944,
+    "cpuPeakPercent": 76,
+    "cpuTypicalPercent": "20-45",
+    "memoryUsedPeakMB": 649,
+    "tcpEstablishedPeak": 1143
+  }
+}

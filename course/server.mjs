@@ -145,8 +145,9 @@ export function createCourseApp({ apiUrl = process.env.MEDIAMTX_API_URL || 'http
       }
       if (url.pathname.startsWith('/webrtc/')) {
         // Viewer WHEP is public; WHIP publishing only for the logged-in broadcaster who owns that path.
-        const webrtcMatch = /^\/webrtc\/(live|guest)\/(whep|whip)(?:\/[a-f0-9-]{36})?$/.exec(url.pathname);
-        if (!webrtcMatch) return res.writeHead(404).end();
+        const webrtcMatch = /^\/webrtc\/((?:live|guest)(?:-rtc)?)\/(whep|whip)(?:\/[a-f0-9-]{36})?$/.exec(url.pathname);
+        // `-rtc` paths are the server's own Opus bridge of an OBS slot: viewers may read, nobody publishes.
+        if (!webrtcMatch || (webrtcMatch[2] === 'whip' && webrtcMatch[1].endsWith('-rtc'))) return res.writeHead(404).end();
         if (!['OPTIONS', 'POST', 'PATCH', 'DELETE'].includes(req.method)) return res.writeHead(405).end();
         if (!sameOrigin(req)) return res.writeHead(403).end();
         let authorization;
@@ -248,6 +249,7 @@ export function createCourseApp({ apiUrl = process.env.MEDIAMTX_API_URL || 'http
     if (now() - guestIdle.since < guestIdleMs) return;
     store.releaseGuest(current.broadcastId, guest.userId); guestIdle = null; room.notify();
   }
+  const trackNames = (info) => (Array.isArray(info?.tracks) ? info.tracks.map((track) => String(track?.codec || track)).slice(0, 4) : []);
   function poll() {
     if (polling) return polling;
     polling = (async () => {
@@ -261,7 +263,13 @@ export function createCourseApp({ apiUrl = process.env.MEDIAMTX_API_URL || 'http
           const info = await response.json();
           noteMedia(name, info);
           // Track names let each viewer pick WebRTC (Opus) or HLS (AAC from OBS/RTMP).
-          return [name, { live: info.ready === true, available: true, tracks: Array.isArray(info.tracks) ? info.tracks.map((track) => String(track?.codec || track)).slice(0, 4) : [] }];
+          const slot = { live: info.ready === true, available: true, tracks: trackNames(info) };
+          // OBS slots are re-published with Opus as `<name>-rtc` (scripts/rtc-bridge.mjs) for WebRTC viewers.
+          if (slot.live && slot.tracks.some((track) => /aac|mpeg-4 audio/i.test(track))) {
+            const bridge = await fetch(`${apiUrl}/v3/paths/get/${name}-rtc`, { signal: AbortSignal.timeout(3000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+            if (bridge?.ready === true && trackNames(bridge).some((track) => /opus/i.test(track))) slot.rtc = true;
+          }
+          return [name, slot];
         } catch { media[name] = null; return [name, { live: false, available: false }]; }
       }));
       const sources = Object.fromEntries(paths);

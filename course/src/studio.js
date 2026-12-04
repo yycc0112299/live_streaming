@@ -19,10 +19,13 @@ export const FILTER_IDS = FILTERS.map((f) => f.id);
 // ---- Playback ---------------------------------------------------------------------------
 // Which player to use for one slot. WebRTC (WHEP) is under a second, but browsers cannot play
 // AAC over WebRTC, so an OBS/RTMP source (H.264 + AAC) is played with HLS instead.
-export function playbackMode(preference, tracks = [], fellBack = false) {
+// `rtc`: the server re-publishes an OBS (AAC) slot with Opus as `<path>-rtc`, which WebRTC can play.
+export function playbackMode(preference, tracks = [], fellBack = false, rtc = false) {
   if (preference === 'hls' || fellBack) return 'hls';
-  return (tracks || []).some((track) => /aac|mpeg-4 audio/i.test(String(track))) ? 'hls' : 'webrtc';
+  return rtc || !(tracks || []).some((track) => /aac|mpeg-4 audio/i.test(String(track))) ? 'webrtc' : 'hls';
 }
+// The MediaMTX path a WebRTC viewer reads for a slot.
+export function whepPath(path, source) { return source?.rtc ? `${path}-rtc` : path; }
 
 // Music needs more than speech: stereo Opus at up to 128 kbit/s (set in the answer we apply).
 export function tuneOpus(sdp, { stereo = true, bitrate = 128000 } = {}) {

@@ -106,7 +106,7 @@ export const sections = [
     p('**Limits of these numbers.** All test viewers ran on one PC behind one network. The lab Wi-Fi (RTLab1 / RTLab2) and two OBS bridges running at the same time could not be tested before the demo; we will measure them there. We simulated a firewall that blocks the WebRTC media port: the viewer switched to HLS by itself within about 12 s and kept playing.'),
   ] },
   { title: 'Project Schedule', body: [
-    p('The platform was built from the first prototype on 15 Oct 2026 to the OBS latency bridge on 4 Dec 2026. The final demo is on 14 or 21 Dec, and this report is due on Moodle as a PDF on 21 Dec at 23:59.'),
+    p('The platform was built from the first prototype on 15 Oct 2026 to the OBS latency bridge on 4 Dec 2026. Our final demo is on 21 Dec (moved from 14 Dec by swapping with Group 17), and this report is due on Moodle as a PDF the same day at 23:59.'),
     table([17, 23, 60], ['Dates (2026)', 'Phase', 'Main deliverables'],
       ['15–17 Oct', 'Prototype', 'First hosted-room prototype and a local livestream demo'],
       ['19 Oct', 'First deployment', 'OBS → HLS course platform running on the Azure VM behind Apache'],
@@ -120,7 +120,7 @@ export const sections = [
       ['30 Nov', 'Final-demo features', 'Filters, background music, singing mode, WebRTC playback with measured delay, homepage, stress test on the public site, stream keys rotated, RTMPS open to every network'],
       ['30 Nov or 7 Dec', 'Presentation', '10-minute English talk; groups drawn at random'],
       ['4 Dec', 'OBS latency', 'Server-side Opus bridge: OBS slots play over WebRTC (2.87 s → 0.54 s); demo guide for two OBS computers'],
-      ['14 or 21 Dec', 'Final demo', 'Both computers stream with OBS on different lab Wi-Fi: our PC on RTLab1 (slot 1) and the TA’s PC on RTLab2 (slot 2), each watching the other; a song performed live, delay timed by the TA; 15 minutes, both members present'],
+      ['21 Dec', 'Final demo', 'Both computers stream with OBS on different lab Wi-Fi: our PC on RTLab1 (slot 1) and the TA’s PC on RTLab2 (slot 2), each watching the other; a song performed live, delay timed by the TA; 15 minutes, both members present'],
       ['21 Dec 23:59', 'Final report', 'This report, uploaded to Moodle as a PDF'],
     ),
   ] },

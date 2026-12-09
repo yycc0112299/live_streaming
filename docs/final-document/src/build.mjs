@@ -33,8 +33,8 @@ function docxBlocks(block) {
     }
     case 'img': {
       const data = readFileSync(new URL(block.src, import.meta.url));
-      const w = 640; const h = Math.round(w * 1720 / 2720);
-      return [new d.Paragraph({ alignment: d.AlignmentType.CENTER, spacing: { before: 120, after: 60 }, children: [new d.ImageRun({ type: 'png', data, transformation: { width: w, height: h }, altText: { title: 'System architecture', description: block.caption, name: 'architecture' } })] }),
+      const w = Math.round(640 * (block.scale || 1)); const h = Math.round(w * block.h / block.w);
+      return [new d.Paragraph({ alignment: d.AlignmentType.CENTER, keepNext: true, spacing: { before: 120, after: 60 }, children: [new d.ImageRun({ type: block.src.endsWith('.jpg') ? 'jpg' : 'png', data, transformation: { width: w, height: h }, altText: { title: block.caption.split(':')[0], description: block.caption, name: block.src } })] }),
         new d.Paragraph({ alignment: d.AlignmentType.CENTER, spacing: { after: 200 }, children: runs(block.caption, { size: 18, color: '555555' }) })];
     }
     case 'table': {
@@ -75,14 +75,14 @@ const doc = new d.Document({
 writeFileSync(`${out}/${NAME}.docx`, await d.Packer.toBuffer(doc));
 
 // ---------- PDF (same content, HTML printed by Chrome) ----------
-const img = (src) => `data:image/png;base64,${readFileSync(new URL(src, import.meta.url)).toString('base64')}`;
+const img = (src) => `data:image/${src.endsWith('.jpg') ? 'jpeg' : 'png'};base64,${readFileSync(new URL(src, import.meta.url)).toString('base64')}`;
 const htmlBlock = (b) => {
   switch (b.type) {
     case 'p': return `<p>${html(b.text)}</p>`;
     case 'h3': return `<h3>${html(b.text)}</h3>`;
-    case 'ul': return `<ul${b.items.length > 8 ? ' class="cols"' : ''}>${b.items.map((i) => `<li>${html(i)}</li>`).join('')}</ul>`;
+    case 'ul': return `<ul${b.cols ? ' class="cols"' : ''}>${b.items.map((i) => `<li>${html(i)}</li>`).join('')}</ul>`;
     case 'ol': return `<ol>${b.items.map((i) => `<li>${html(i)}</li>`).join('')}</ol>`;
-    case 'img': return `<figure><img src="${img(b.src)}" alt="${esc(b.caption)}"><figcaption>${esc(b.caption)}</figcaption></figure>`;
+    case 'img': return `<figure><img style="width:${(b.scale || 1) * 100}%" src="${img(b.src)}" alt="${esc(b.caption)}"><figcaption>${esc(b.caption)}</figcaption></figure>`;
     case 'table': { const t = b.widths.reduce((a, c) => a + c, 0); return `<table><colgroup>${b.widths.map((w) => `<col style="width:${(100 * w / t).toFixed(1)}%">`).join('')}</colgroup><thead><tr>${b.header.map((h) => `<th>${html(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${html(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`; }
     default: throw new Error(b.type);
   }
@@ -97,7 +97,7 @@ p{margin:0 0 7pt}ul,ol{margin:0 0 8pt;padding-left:20pt}li{margin:0 0 3.5pt}
 table{width:100%;border-collapse:collapse;margin:4pt 0 10pt;font-size:9pt;line-height:1.35}
 th,td{border:0.75pt solid #${BORDER};padding:3pt 4.5pt;vertical-align:top;text-align:left}
 th{background:#${HEAD_FILL}}tr{break-inside:avoid}thead{display:table-header-group}
-figure{margin:6pt 0 12pt;text-align:center;break-inside:avoid}figure img{width:100%}figcaption{font-size:9pt;color:#555;margin-top:3pt}
+figure{margin:6pt 0 12pt;text-align:center;break-inside:avoid}figure img{max-width:100%}figcaption{font-size:9pt;color:#555;margin-top:3pt}
 ul.cols{columns:2;column-gap:18pt}ul.cols li{break-inside:avoid}
 a{color:#1f4e79;text-decoration:none;word-break:break-all}
 </style><body><h1 class="title">${esc(title)}</h1><div class="byline">${esc(byline)}</div>

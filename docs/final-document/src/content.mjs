@@ -6,13 +6,14 @@ const p = (text) => ({ type: 'p', text });
 const h2 = (text) => ({ type: 'h2', text });
 const h3 = (text) => ({ type: 'h3', text });
 const ul = (...items) => ({ type: 'ul', items });
+const cols = (...items) => ({ type: 'ul', items, cols: true });
 const ol = (...items) => ({ type: 'ol', items });
 const table = (widths, header, ...rows) => ({ type: 'table', widths, header, rows });
 
 export const sections = [
   { title: 'System Architecture', body: [
     p('The whole platform runs on one Azure virtual machine: broadcasters push video in, the VM relays it, and viewers watch and chat in any browser.'),
-    { type: 'img', src: 'architecture.png', caption: 'Figure 1. System architecture: OBS on two PCs or a browser broadcast in, one Azure VM, viewers in any browser.' },
+    { type: 'img', src: 'architecture.png', w: 2720, h: 1720, caption: 'Figure 1. System architecture: OBS on two PCs or a browser broadcast in, one Azure VM, viewers in any browser.' },
     p('There are three lanes. **Video in:** OBS sends H.264 video and AAC audio over RTMPS (TCP with TLS, keyframe every 1 s) into slot 1 or slot 2. A PC or phone browser can instead send its camera over WebRTC WHIP; Node.js checks the login and adds the publish key, and the media travels over UDP 8189 with a TCP fallback. **Video out:** every slot is played over WebRTC (WHEP). Browser broadcasts already carry Opus audio. For an OBS slot, MediaMTX starts a small ffmpeg bridge that converts the AAC audio to Opus, re-encodes the video only if it contains B-frames (which WebRTC cannot play), and publishes the result as a second path that viewers read. Low-latency HLS (1 s segments, 200 ms parts) through hls.js remains the automatic fallback. **Chat and control:** React talks to Node.js through Socket.IO over a secure WebSocket, and Node.js stores accounts, points and chat in SQLite. Apache sits in front of everything with a Let’s Encrypt certificate, so every page, camera and chat connection is HTTPS.'),
   ] },
   { title: 'System Services', body: [
@@ -31,6 +32,8 @@ export const sections = [
   ] },
   { title: 'Platform Features', body: [
     p('Two broadcasters can go live side by side, from OBS or straight from a browser, while every viewer watches, chats and sends gifts on one public page.'),
+    { type: 'img', src: 'shot-room.jpg', w: 1920, h: 856, caption: 'Figure 2. The live room: two broadcasters side by side, live captions under the second player, and the chat room on the right.' },
+    { type: 'img', src: 'shot-home.png', w: 1366, h: 1085, scale: 0.8, caption: 'Figure 3. The homepage: status of both slots, viewers online, likes and supporter points, and the main features.' },
     h3('For viewers'),
     ul('**Homepage** with both live slots, live status, viewer and gift counts, a feature overview, how-to steps and sign up / sign in.',
       '**Two live slots on one page**, each with its own sound button. Both slots play over WebRTC: about 0.4 s behind for a browser broadcast and 0.5–1 s for OBS. Low-latency HLS (about 3 s) takes over automatically if WebRTC cannot get through, and a one-click switch shows it for comparison.',
@@ -182,7 +185,7 @@ export const sections = [
       'RFC 6716: Definition of the Opus Audio Codec — https://www.rfc-editor.org/rfc/rfc6716',
       'RFC 6455: The WebSocket Protocol — https://www.rfc-editor.org/rfc/rfc6455'),
     h3('Software and services'),
-    ul('Microsoft Azure Virtual Machines documentation — https://learn.microsoft.com/azure/virtual-machines/',
+    cols('Microsoft Azure Virtual Machines documentation — https://learn.microsoft.com/azure/virtual-machines/',
       'Azure AI Speech text to speech — https://learn.microsoft.com/azure/ai-services/speech-service/text-to-speech',
       'MediaMTX — https://github.com/bluenviron/mediamtx',
       'FFmpeg — https://ffmpeg.org/',

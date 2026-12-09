@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><style>
+body{margin:0;background:#fff}
+svg{font-family:"Segoe UI",Arial,sans-serif}
+.t{font-size:22px;font-weight:700;fill:#1f1f1f}.s{font-size:17px;fill:#555}
+.h{font-size:19px;font-weight:700;fill:#1f1f1f}.b{font-size:16px;fill:#444}
+.box{fill:#fff;stroke:#c9c7bd;stroke-width:2;rx:12}
+.inner{fill:#f4f3ef;stroke:#c9c7bd;stroke-width:2}
+.vm{fill:#ebeae5;stroke:#c9c7bd;stroke-width:2}
+.new{fill:#e7f1fb;stroke:#5b8ec9;stroke-width:2}
+.l{stroke:#a9a79c;stroke-width:2;fill:none;marker-end:url(#a)}
+.lb{font-size:15px;fill:#555}
+</style>
+<svg id="d" width="1360" height="860" viewBox="0 0 1360 860" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a9a79c"/></marker></defs>
+<text x="40" y="50" class="t" style="font-size:26px">One Azure VM receives every stream and serves every viewer</text>
+<text x="40" y="84" class="s">Video in: OBS over RTMPS or a browser over WebRTC · video out: WebRTC (0.4–1 s), HLS as fallback · chat: Socket.IO</text>
+<text x="40" y="160" class="h">Broadcasters</text>
+<rect class="box" x="40" y="185" width="290" height="100" rx="12"/><text x="62" y="222" class="h">Host PC · OBS</text><text x="62" y="250" class="b">RTMPS (TCP, TLS) · slot 1</text><text x="62" y="272" class="b">H.264 + AAC</text>
+<rect class="box" x="40" y="315" width="290" height="100" rx="12"/><text x="62" y="352" class="h">Second PC · OBS</text><text x="62" y="380" class="b">RTMPS (TCP, TLS) · slot 2</text><text x="62" y="402" class="b">H.264 + AAC</text>
+<rect class="box" x="40" y="445" width="290" height="100" rx="12"/><text x="62" y="482" class="h">Phone / PC browser</text><text x="62" y="510" class="b">WebRTC (WHIP), H.264 + Opus</text><text x="62" y="532" class="b">no app, no stream key</text>
+<rect class="vm" x="380" y="130" width="660" height="700" rx="16"/><text x="404" y="164" class="h">Azure VM · Ubuntu 24.04 ARM64 · Japan East</text>
+<rect class="inner" x="404" y="185" width="380" height="140" rx="12"/><text x="424" y="220" class="h">MediaMTX 1.21.2</text><text x="424" y="248" class="b">RTMPS and WebRTC in</text><text x="424" y="272" class="b">WebRTC (WHEP) and LL-HLS out</text><text x="424" y="296" class="b">publish keys, runs the bridge hook</text>
+<rect class="new" x="404" y="355" width="290" height="120" rx="12"/><text x="424" y="390" class="h">ffmpeg Opus bridge</text><text x="424" y="418" class="b">OBS slots: AAC → Opus</text><text x="424" y="442" class="b">video copied, or re-encoded</text><text x="424" y="464" class="b">only if it has B-frames</text>
+<rect class="inner" x="404" y="505" width="380" height="150" rx="12"/><text x="424" y="540" class="h">Node.js 24 server</text><text x="424" y="568" class="b">React app and REST API</text><text x="424" y="592" class="b">Socket.IO chat and gifts</text><text x="424" y="616" class="b">WHEP and HLS proxy for viewers</text><text x="424" y="640" class="b">WHIP proxy adds the publish key</text>
+<rect class="inner" x="404" y="690" width="300" height="115" rx="12"/><text x="424" y="725" class="h">SQLite (WAL)</text><text x="424" y="753" class="b">accounts, points,</text><text x="424" y="777" class="b">chat history, audit</text>
+<rect class="inner" x="810" y="185" width="205" height="470" rx="12"/><text x="830" y="220" class="h">Apache 2.4</text><text x="830" y="248" class="b">HTTPS 443</text><text x="830" y="272" class="b">Let’s Encrypt</text><text x="830" y="296" class="b">reverse proxy</text><text x="830" y="320" class="b">to Node.js</text>
+<rect class="box" x="1090" y="330" width="240" height="140" rx="12"/><text x="1110" y="367" class="h">Viewers</text><text x="1110" y="395" class="b">any browser</text><text x="1110" y="419" class="b">WebRTC, HLS fallback</text><text x="1110" y="443" class="b">HTTPS and WSS</text>
+<rect class="box" x="1090" y="690" width="240" height="115" rx="12"/><text x="1110" y="727" class="h">Azure Speech</text><text x="1110" y="755" class="b">neural voices</text><text x="1110" y="779" class="b">cloud API</text>
+<path class="l" d="M330,235 H404"/><path class="l" d="M330,365 H370 V280 H404"/><path class="l" d="M330,495 H370 V580 H404"/>
+<path class="l" d="M549,325 V355" style="marker-start:url(#a)"/><text x="561" y="346" class="lb">slot ⇄ slot-rtc</text>
+<path class="l" d="M742,325 V505" style="marker-start:url(#a)"/><text x="708" y="410" class="lb" text-anchor="end"></text><text x="752" y="400" class="lb" transform="rotate(90 752 400)">video in / out</text>
+<path class="l" d="M554,655 V690"/>
+<path class="l" d="M784,580 H810" style="marker-start:url(#a)"/>
+<path class="l" d="M1015,400 H1090" style="marker-start:url(#a)"/>
+<path class="l" d="M760,655 V747 H1090"/><text x="860" y="738" class="lb">voice messages</text>
+</svg>

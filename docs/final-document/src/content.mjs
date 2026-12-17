@@ -1,6 +1,6 @@
 // Group 9 final report content (one source for the Word file and the PDF). **bold** marks bold runs.
 export const title = 'Group 9 Final Report: Cloud Live Streaming Platform';
-export const byline = 'Dec 9, 2026 · Group 9: 王昱程 Wang Yu-Cheng (B11302005), 曹少懷 Tsao Shao-Huai (B11302133)';
+export const byline = 'Dec 17, 2026 · Group 9: 王昱程 Wang Yu-Cheng (B11302005), 曹少懷 Tsao Shao-Huai (B11302133)';
 
 const p = (text) => ({ type: 'p', text });
 const h2 = (text) => ({ type: 'h2', text });
@@ -200,5 +200,22 @@ export const sections = [
       'Three.js — https://threejs.org/',
       'SQLite — https://www.sqlite.org/'),
     p('**Project repository:** Group 9 live_streaming on GitHub, branch feature/phone-browser-broadcast, with the architecture write-up, verification records and troubleshooting runbooks.'),
+  ] },
+  { title: 'Screenshots', body: [
+    p('Twelve screenshots of the public site, in addition to Figures 2 and 3 in Section 3. They show playback, broadcasting, interaction and the admin tools. Figures 4–6 were taken on 17 Dec with our webcam: OBS streams it into slot 1, and a browser broadcast of the same room runs in slot 2.'),
+    { type: 'img', src: 'ss-webrtc.jpg', w: 1366, h: 880, caption: 'Figure 4. Live room with both slots on WebRTC (⚡ badge): OBS in slot 1, a browser broadcast with background music in slot 2. The badge shows the delay measured from the time code: 0.91 s at this moment, 0.63 s median in this run.' },
+    { type: 'img', src: 'ss-studio.jpg', w: 910, h: 1020, scale: 0.72, caption: 'Figure 5. Browser broadcast panel while live: camera / screen layouts, nine filters (Warm on), background music (Lo-fi at 35 %), singing mode, latency time code and upload status (about 2 Mbit/s).' },
+    { type: 'img', src: 'ss-gifts.jpg', w: 910, h: 470, scale: 0.72, caption: 'Figure 6. Gift bar with six tiers (1–100 points) and the top supporters board for the current session.' },
+    { type: 'pair', images: [
+      { src: 'ss-phone-live.jpg', w: 884, h: 1180, scale: 0.8, caption: 'Figure 7. A phone going live from its browser over 4G (WebRTC WHIP), with no app and no stream key.' },
+      { src: 'ss-phone-home.jpg', w: 390, h: 769, scale: 0.6, caption: 'Figure 8. The homepage on a phone: enter the room, sign up / sign in, or start broadcasting.' },
+    ] },
+    { type: 'img', src: 'ss-site-en.jpg', w: 1600, h: 1000, scale: 0.85, caption: 'Figure 9. The English interface, switched in one click from the Chinese default.' },
+    { type: 'img', src: 'ss-voice-overlay.jpg', w: 936, h: 471, scale: 0.75, caption: 'Figure 10. AI voice message: a viewer’s paid message appears on the player while a neural voice reads it aloud; the broadcaster can stop it.' },
+    { type: 'img', src: 'ss-ledger.jpg', w: 1328, h: 555, caption: 'Figure 11. Points ledger: balance and every gift of the signed-in viewer, each with a unique transaction ID so a retry never charges twice.' },
+    { type: 'img', src: 'ss-reconnecting.jpg', w: 948, h: 583, scale: 0.72, caption: 'Figure 12. Auto-reconnect: after a network drop the browser broadcast reconnects by itself (attempt 1 of 12) without ending the stream.' },
+    { type: 'img', src: 'ss-admin-health.jpg', w: 944, h: 439, scale: 0.8, caption: 'Figure 13. Admin stream health panel: source, bitrate, codecs, readers and uptime of both slots (OBS over RTMPS and a phone over WebRTC).' },
+    { type: 'img', src: 'ss-admin-moderation.jpg', w: 1328, h: 668, scale: 0.9, caption: 'Figure 14. Admin chat moderation: pinned notice, slow mode, banned words, active mutes and viewer reports.' },
+    { type: 'img', src: 'ss-admin-stats.jpg', w: 944, h: 356, scale: 0.8, caption: 'Figure 15. Session statistics: duration, peak viewers, likes, chat messages, gifts and points, with end and restart.' },
   ] },
 ];

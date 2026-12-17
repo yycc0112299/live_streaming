@@ -37,6 +37,17 @@ function docxBlocks(block) {
       return [new d.Paragraph({ alignment: d.AlignmentType.CENTER, keepNext: true, spacing: { before: 120, after: 60 }, children: [new d.ImageRun({ type: block.src.endsWith('.jpg') ? 'jpg' : 'png', data, transformation: { width: w, height: h }, altText: { title: block.caption.split(':')[0], description: block.caption, name: block.src } })] }),
         new d.Paragraph({ alignment: d.AlignmentType.CENTER, spacing: { after: 200 }, children: runs(block.caption, { size: 18, color: '555555' }) })];
     }
+    case 'pair': { // two images side by side, each with its own caption (borderless two-column table)
+      const none = { style: d.BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+      const nob = { top: none, bottom: none, left: none, right: none };
+      const half = Math.floor(CONTENT_W / 2);
+      const cell = (im) => { const w = Math.round(300 * (im.scale || 1)); const h = Math.round(w * im.h / im.w);
+        return new d.TableCell({ width: { size: half, type: d.WidthType.DXA }, borders: nob, children: [
+          new d.Paragraph({ alignment: d.AlignmentType.CENTER, spacing: { before: 120, after: 60 }, children: [new d.ImageRun({ type: im.src.endsWith('.jpg') ? 'jpg' : 'png', data: readFileSync(new URL(im.src, import.meta.url)), transformation: { width: w, height: h }, altText: { title: im.caption.split(':')[0], description: im.caption, name: im.src } })] }),
+          new d.Paragraph({ alignment: d.AlignmentType.CENTER, spacing: { after: 160 }, children: runs(im.caption, { size: 18, color: '555555' }) })] }); };
+      return [new d.Table({ width: { size: CONTENT_W, type: d.WidthType.DXA }, columnWidths: [half, CONTENT_W - half], borders: { ...nob, insideHorizontal: none, insideVertical: none },
+        rows: [new d.TableRow({ cantSplit: true, children: block.images.map(cell) })] }), new d.Paragraph({ children: [], spacing: { after: 60 } })];
+    }
     case 'table': {
       const total = block.widths.reduce((a, b) => a + b, 0);
       const cols = block.widths.map((w) => Math.floor(CONTENT_W * w / total)); cols[cols.length - 1] += CONTENT_W - cols.reduce((a, b) => a + b, 0);
@@ -83,6 +94,7 @@ const htmlBlock = (b) => {
     case 'ul': return `<ul${b.cols ? ' class="cols"' : ''}>${b.items.map((i) => `<li>${html(i)}</li>`).join('')}</ul>`;
     case 'ol': return `<ol>${b.items.map((i) => `<li>${html(i)}</li>`).join('')}</ol>`;
     case 'img': return `<figure><img style="width:${(b.scale || 1) * 100}%" src="${img(b.src)}" alt="${esc(b.caption)}"><figcaption>${esc(b.caption)}</figcaption></figure>`;
+    case 'pair': return `<div class="pair">${b.images.map((im) => `<figure><img style="width:${(im.scale || 1) * 100}%" src="${img(im.src)}" alt="${esc(im.caption)}"><figcaption>${esc(im.caption)}</figcaption></figure>`).join('')}</div>`;
     case 'table': { const t = b.widths.reduce((a, c) => a + c, 0); return `<table><colgroup>${b.widths.map((w) => `<col style="width:${(100 * w / t).toFixed(1)}%">`).join('')}</colgroup><thead><tr>${b.header.map((h) => `<th>${html(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${html(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`; }
     default: throw new Error(b.type);
   }
@@ -98,6 +110,7 @@ table{width:100%;border-collapse:collapse;margin:4pt 0 10pt;font-size:9pt;line-h
 th,td{border:0.75pt solid #${BORDER};padding:3pt 4.5pt;vertical-align:top;text-align:left}
 th{background:#${HEAD_FILL}}tr{break-inside:avoid}thead{display:table-header-group}
 figure{margin:6pt 0 12pt;text-align:center;break-inside:avoid}figure img{max-width:100%}figcaption{font-size:9pt;color:#555;margin-top:3pt}
+.pair{display:flex;gap:14pt;align-items:flex-end;break-inside:avoid}.pair figure{flex:1 1 0;margin:6pt 0 10pt}
 ul.cols{columns:2;column-gap:18pt}ul.cols li{break-inside:avoid}
 a{color:#1f4e79;text-decoration:none;word-break:break-all}
 </style><body><h1 class="title">${esc(title)}</h1><div class="byline">${esc(byline)}</div>
